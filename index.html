@@ -196,12 +196,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .rescol{display:grid;gap:14px}
 .euro{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 8px;background:var(--line)}
 .euro i{display:block;height:100%}
-.inmlist{display:grid;gap:14px}
-.inm{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg);display:grid;gap:10px}
+.inmlist{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.inm{min-width:0;border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg);display:grid;gap:10px}
 .inm-head{display:flex;gap:8px;align-items:center}
 .inm-head input{flex:1;min-width:0;font:600 17px var(--f-display)}
 .inm .fields{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:0}
 .inm-res{font-size:14px;color:var(--muted)}
+.inm select,.inm input{max-width:100%;min-width:0}
+.inm .fields{min-width:0}
 .inm-res b{font-family:var(--f-num);color:var(--ink)}
 [hidden]{display:none!important}
 .patgrid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;align-items:start}
@@ -707,6 +709,25 @@ table.accts tr.sum td{border-top:2px solid var(--ink);border-bottom:none}
         </div>
       </section>
 
+      <section class="panel" aria-labelledby="h-efi">
+        <div class="panel-head"><h2 id="h-efi">Obras de eficiencia energética</h2><span class="hint">Deducción en la cuota estatal</span></div>
+        <p class="note">Ventanas, aislamiento, aerotermia… o la obra de la comunidad (por ejemplo, el SATE de la fachada). Pon lo que pagas <strong>en <span class="yr">2026</span></strong> y Mi Renta te dice cuánto te deduces <strong>con tu situación real</strong>: la deducción solo puede rebajar la parte estatal de tu cuota, y lo que no quepa se pierde.</p>
+        <div id="efiList" class="inmlist"></div>
+        <div class="toolbar"><button type="button" id="efiAdd" class="primary">+ Añadir obra</button></div>
+        <div class="ledger" id="efiTot"></div>
+        <details>
+          <summary>Requisitos y plazos (Real Decreto-ley 7/2026)</summary>
+          <div class="note">
+            <p><strong>20 %</strong> · obras en tu vivienda habitual o alquilada que reduzcan al menos un <strong>7 %</strong> la demanda de calefacción y refrigeración. Base máxima 5.000 € al año.</p>
+            <p><strong>40 %</strong> · obras en tu vivienda habitual o alquilada que reduzcan al menos un <strong>30 %</strong> el consumo de energía primaria no renovable, o la dejen en clase <strong>A o B</strong>. Base máxima 7.500 € al año.</p>
+            <p><strong>60 %</strong> · obras de la <strong>comunidad</strong> en todo el edificio residencial, con la misma mejora del 30 % o clase A/B del edificio. Cuenta lo que te toca por tu coeficiente. Base máxima 5.000 € al año; lo que pase de ahí se arrastra a los <strong>4 años siguientes</strong>, hasta 15.000 € en total.</p>
+            <p><strong>Plazos:</strong> 20 % y 40 %, obras pagadas hasta el 31/12/2026 y certificado posterior expedido antes del 1/1/2027. 60 %, pagos hasta el 31/12/2027 y certificado antes del 1/1/2028.</p>
+            <p><strong>Siempre:</strong> certificado de eficiencia energética de antes (de menos de 2 años, inscrito en el registro) y de después de la obra. Pago con tarjeta, transferencia o cheque nominativo, nunca en efectivo. Se resta la subvención que te den. Solo para propietarios, y una misma obra no puede ir a dos porcentajes.</p>
+            <p>La deducción va al año en que se expide el certificado posterior: si pagas antes, esas cantidades se suman en ese año.</p>
+          </div>
+        </details>
+      </section>
+
       <section class="panel" aria-labelledby="h-pdf">
         <div class="panel-head"><h2 id="h-pdf">Informe completo en PDF</h2></div>
         <p class="note">Un solo PDF con la liquidación, las nóminas con su gráfico y un resumen tipo certificado de retenciones, los movimientos fiscales, las inversiones con sus aportaciones, el plan de pensiones, los inmuebles, el patrimonio, todos los movimientos de banco unificados y la comparación entre años. Se crea en tu dispositivo: no se sube nada.</p>
@@ -1129,13 +1150,41 @@ function compute(over={}){
     const parteTrabajo = totalBases ? cuotaInt*trabNeto/totalBases*(RIcomp ? RIsal/RIcomp : 1) : 0;
     dedSmi = Math.max(0, Math.min(dedSmi, parteTrabajo, cuotaInt - dedDI));
   }
-  const CL = Math.max(0, cuotaInt - dedSmi - dedDI);
+  // Obras de eficiencia energética: solo contra la cuota íntegra estatal (lo que quede tras las otras deducciones, en su parte estatal)
+  const estRest = cuotaInt ? Math.max(0, cE - (dedSmi + dedDI)*cE/cuotaInt) : 0;
+  const efi = calcEfi(s.obras, estRest);
+  const dedEf = efi.aplicada;
+  const CL = Math.max(0, cuotaInt - dedSmi - dedDI - dedEf);
   const retAh = bk ? bk.ret : (s.retAh||0);
   const resultado = CL - RET - retAh - retResc;
   return { real, proj, projMonths, projPer, cert, certs, avg:{dev:avg("dev"),ss:avg("ss"),irpf:avg("irpf")}, tipoMedioIrpf, extraImp,
     RIsal, resc, rescRed, rescSeguro, rescSeg, rescFuera, RI, RIcomp, SS, gastos, otros2000, RN, red, trabNeto, BLG, BA, otrasRentas,
     inms, alqIng, alqNeto, alqRed, alqNetoRed, alqImp, rcm0, gp0, cross, compGP, compRCM, pendFut,
-    cE, cA, cuotaInt, dedSmi, dedDI, bk, ventasInv, staking, CL, RET, retAh, retResc, resultado };
+    cE, cA, cuotaInt, dedSmi, dedDI, dedEf, efi, estRest, bk, ventasInv, staking, CL, RET, retAh, retResc, resultado };
+}
+// Deducciones por obras de mejora de la eficiencia energética (DA 50.ª Ley IRPF)
+const EFI = { "20":{pct:0.20, max:5000, txt:"20 % · tu vivienda (−7 % demanda)"},
+              "40":{pct:0.40, max:7500, txt:"40 % · tu vivienda (−30 % o clase A/B)"},
+              "60":{pct:0.60, max:5000, acum:15000, txt:"60 % · edificio de la comunidad"} };
+function calcEfi(obras, estRest){
+  const items = (obras||[]).map(o => {
+    const t = EFI[o.tipo] || EFI["20"];
+    const neto = Math.max(0, (o.pagado||0) - (o.subv||0));
+    if (o.tipo==="60"){
+      const tuParte = neto * Math.min(100, Math.max(0, o.coef ?? 100))/100;
+      const disponible = tuParte + Math.max(0, o.pend||0);              // lo de este año + lo arrastrado de años anteriores
+      const quedaAcum = Math.max(0, t.acum - Math.max(0, o.usada||0));   // tope de 15.000 € en todos los años
+      const base = Math.min(t.max, disponible, quedaAcum);
+      const arrastre = Math.max(0, Math.min(disponible, quedaAcum) - base);
+      const sinTope = Math.max(0, disponible - quedaAcum);
+      return { id:o.id, tipo:o.tipo, tuParte, base, ded:base*t.pct, arrastre, fueraTope:sinTope };
+    }
+    const base = Math.min(t.max, neto);
+    return { id:o.id, tipo:o.tipo, tuParte:neto, base, ded:base*t.pct, arrastre:0, fueraTope:Math.max(0, neto - t.max) };
+  });
+  const total = items.reduce((a,x)=>a+x.ded, 0);
+  const aplicada = Math.min(total, Math.max(0, estRest||0));
+  return { items, total, aplicada, perdida: total - aplicada };
 }
 // Cuánto IRPF añade rescatar una cantidad del plan (misma proporción anterior a 2007 que la indicada)
 function costeRescate(importe){
@@ -1247,6 +1296,7 @@ function renderSummary(c){
   h += row("Cuota íntegra Madrid", eur(c.cA), "sub");
   if (c.dedSmi) h += row("Deducción salarios bajos", neg(c.dedSmi), "sub");
   if (c.dedDI) h += row("Deducción doble imposición internacional", neg(c.dedDI), "sub");
+  if (c.dedEf) h += row("Deducción obras de eficiencia energética", neg(c.dedEf), "sub");
   h += row("Cuota líquida", eur(c.CL), "tot");
   h += `<div class="sec">Retenciones ya pagadas</div>`;
   h += row("Nóminas", neg(c.RET), "sub");
@@ -1255,7 +1305,7 @@ function renderSummary(c){
   if (c.retResc) h += row("Rescate del plan", neg(c.retResc), "sub");
   h += row(pay ? "A pagar" : "A devolver", eur(Math.abs(c.resultado)), "tot");
   document.getElementById("ledger").innerHTML = h;
-  renderRescate(); renderIdeal(c); renderInm(c); renderInv(c); renderPat(); renderCompare(c);
+  renderRescate(); renderIdeal(c); renderInm(c); renderEfi(c); renderInv(c); renderPat(); renderCompare(c);
 }
 
 // Comparación entre años: calcula cada año guardado con su propia foto
@@ -1332,6 +1382,56 @@ function renderInm(c){
   document.getElementById("inmTot").innerHTML = (c.alqImp ? `<div class="row sub"><span>Alquileres (rendimiento neto reducido)</span><span>${eur(c.alqNetoRed)}</span></div><div class="row sub"><span>Imputación de rentas</span><span>${eur(c.alqImp)}</span></div>` : "")
     + `<div class="row tot"><span>Total que tributa por inmuebles</span><span>${eur(c.alqNetoRed + c.alqImp)}</span></div>`;
 }
+// ---------- Obras de eficiencia energética ----------
+function renderEfi(c){
+  const list = document.getElementById("efiList"), obras = state.settings.obras||[];
+  const tot = document.getElementById("efiTot");
+  if (!obras.length){ list.innerHTML = `<div class="empty">No hay obras. Pulsa «Añadir obra» para ver cuánto te deducirías, por ejemplo, por cambiar las ventanas.</div>`; tot.innerHTML = ""; return; }
+  const f = (o,k,label,extra="") => `<label class="field">${label}<input type="text" inputmode="decimal" id="e-${o.id}-${k}" data-eid="${o.id}" data-ek="${k}" value="${o[k]==null||(o[k]===0&&k!=="coef")?"":fmt(o[k], k==="coef"?3:2)}"${extra}></label>`;
+  keepFocus(list); list.innerHTML = obras.map(o => {
+    const r = c.efi.items.find(x=>x.id===o.id) || {}, t = EFI[o.tipo]||EFI["20"], es60 = o.tipo==="60";
+    const notas = [];
+    if (r.fueraTope>0.005 && !es60) notas.push(`${eur(r.fueraTope)} pasan de la base máxima de ${eur(t.max)} y <strong>no se arrastran</strong> a otros años: en esta modalidad se pierden.`);
+    if (es60 && r.arrastre>0.005) notas.push(`${eur(r.arrastre)} de base pasan de los ${eur(t.max)} del año: <strong>te los deduces en los 4 años siguientes</strong> (al ${Math.round(t.pct*100)} %, hasta ${eur(r.arrastre*t.pct)} más). Apúntalos el año que viene en «Base pendiente de años anteriores».`);
+    if (es60 && r.fueraTope>0.005) notas.push(`${eur(r.fueraTope)} pasan del tope total de 15.000 € y no se deducen.`);
+    return `<div class="inm">
+      <div class="inm-head"><input type="text" id="e-${o.id}-nombre" data-eid="${o.id}" data-ek="nombre" value="${esc(o.nombre||"")}" placeholder="Nombre de la obra" aria-label="Nombre de la obra"><button type="button" class="ghost danger" data-edel="${o.id}">Quitar</button></div>
+      <div class="fields">
+        <label class="field">Tipo de deducción<select id="e-${o.id}-tipo" data-eid="${o.id}" data-ek="tipo">${Object.entries(EFI).map(([k,v]) => `<option value="${k}"${o.tipo===k?" selected":""}>${v.txt}</option>`).join("")}</select></label>
+        ${f(o,"pagado", es60 ? `Pagado por la comunidad en ${curYear} (€)` : `Pagado en ${curYear}, con IVA (€)`)}
+        ${f(o,"subv","Subvención que te dan (€)")}
+        ${es60 ? f(o,"coef","Tu coeficiente en la comunidad (%)", ' placeholder="100" title="Viene en la escritura o en el recibo de la comunidad"') : ""}
+        ${es60 ? f(o,"pend","Base pendiente de años anteriores (€)", ' title="Lo que no pudiste deducir en años anteriores por pasar de 5.000 €"') : ""}
+        ${es60 ? f(o,"usada","Base ya deducida en años anteriores (€)", ' title="Para no pasar del tope total de 15.000 €"') : ""}
+      </div>
+      <div class="inm-res">${es60 ? `Tu parte ${eur(r.tuParte||0)} · ` : ""}base ${eur(r.base||0)} × ${Math.round(t.pct*100)} % = <b>${eur(r.ded||0)}</b></div>
+      ${notas.length ? `<p class="note">${notas.join(" ")}</p>` : ""}
+    </div>`;
+  }).join("");
+  const e = c.efi;
+  tot.innerHTML = `<div class="row sub"><span>Deducción que te corresponde</span><span>${eur(e.total)}</span></div>`
+    + `<div class="row sub"><span>Cuota estatal que te queda para deducir</span><span>${eur(c.estRest)}</span></div>`
+    + `<div class="row tot"><span>Te ahorras en esta renta</span><span>${eur(e.aplicada)}</span></div>`
+    + (e.perdida>0.005 ? `<p class="note">⚠ <strong>${eur(e.perdida)} no caben en tu cuota estatal y se pierden</strong>: esta deducción no se devuelve ni pasa a otros años por falta de cuota. En una obra de la comunidad (60 %), lo que pasa de 5.000 € de base sí se arrastra a los años siguientes, y los pagos pueden hacerse hasta el 31/12/2027.</p>` : "");
+}
+document.getElementById("efiAdd").onclick = () => {
+  const n = (state.settings.obras||[]).length + 1;
+  addAndFocus(id => { state.settings.obras = (state.settings.obras||[]).concat({id, nombre:n===1 ? "Cambio de ventanas" : `Obra ${n}`, tipo:"20", pagado:0, subv:0, coef:100, pend:0, usada:0}); }, id => `e-${id}-pagado`);
+};
+document.getElementById("efiList").addEventListener("change", e => {
+  const el = e.target, id = el.dataset.eid, k = el.dataset.ek; if (!id) return;
+  state.settings.obras = (state.settings.obras||[]).map(x => ({...x}));
+  const o = state.settings.obras.find(x=>x.id===id); if (!o) return;
+  if (k==="nombre" || k==="tipo") o[k] = el.value;
+  else { const v = parseEs(el.value); o[k] = k==="coef" ? (v==null ? 100 : Math.min(100, Math.max(0, v))) : Math.max(0, v||0); }
+  el.blur(); save(); render();
+});
+document.getElementById("efiList").addEventListener("click", e => {
+  const b = e.target.closest("[data-edel]"); if (!b) return;
+  if (!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "¿Seguro?"; setTimeout(()=>{ if (b.isConnected){ delete b.dataset.armed; b.textContent = "Quitar"; } }, 3000); return; }
+  state.settings.obras = (state.settings.obras||[]).filter(o => o.id!==b.dataset.edel); save(); render();
+});
+
 // ---------- Traer los inmuebles de Mi Alquiler (misma web: lee lo que Mi Alquiler deja preparado) ----------
 function maImport(d){
   const box = document.getElementById("maBox"); box.hidden = false;

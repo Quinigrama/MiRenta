@@ -1398,9 +1398,9 @@ function renderEfi(c){
       <div class="inm-head"><input type="text" id="e-${o.id}-nombre" data-eid="${o.id}" data-ek="nombre" value="${esc(o.nombre||"")}" placeholder="Nombre de la obra" aria-label="Nombre de la obra"><button type="button" class="ghost danger" data-edel="${o.id}">Quitar</button></div>
       <div class="fields">
         <label class="field">Tipo de deducción<select id="e-${o.id}-tipo" data-eid="${o.id}" data-ek="tipo">${Object.entries(EFI).map(([k,v]) => `<option value="${k}"${o.tipo===k?" selected":""}>${v.txt}</option>`).join("")}</select></label>
-        ${f(o,"pagado", es60 ? `Pagado por la comunidad en ${curYear} (€)` : `Pagado en ${curYear}, con IVA (€)`)}
+        ${f(o,"pagado", es60 ? `Pagado por la comunidad a la empresa en ${curYear} (€)` : `Pagado en ${curYear}, con IVA (€)`)}
         ${f(o,"subv","Subvención que te dan (€)")}
-        ${es60 ? f(o,"coef","Tu coeficiente en la comunidad (%)", ' placeholder="100" title="Viene en la escritura o en el recibo de la comunidad"') : ""}
+        ${es60 ? f(o,"coef","Tu coeficiente de participación (%)", ' placeholder="100" title="El de la escritura, aunque en la derrama paguéis a partes iguales"') : ""}
         ${es60 ? f(o,"pend","Base pendiente de años anteriores (€)", ' title="Lo que no pudiste deducir en años anteriores por pasar de 5.000 €"') : ""}
         ${es60 ? f(o,"usada","Base ya deducida en años anteriores (€)", ' title="Para no pasar del tope total de 15.000 €"') : ""}
       </div>

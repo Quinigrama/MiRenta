@@ -271,6 +271,14 @@ table.accts input.alias{width:100%;min-width:140px}
 table.accts tr.sum td{border-top:2px solid var(--ink);border-bottom:none}
 .filechip button{padding:0 4px;font-size:13px}
 .certcmp{min-width:0;font-size:14px}
+.refcards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:12px 0}
+.refcard{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg);display:grid;gap:4px}
+.refcard.now{border-color:var(--ink)}
+.refcard h3{margin:0;font-size:16px}
+.refcard .big{font:700 24px var(--f-display);font-variant-numeric:tabular-nums}
+.refcard .k{font-size:13px;color:var(--muted)}
+.refcard .save{font-weight:700;color:var(--refund)}
+.refcard .same{color:var(--muted)}
 .refbars{display:grid;gap:8px;margin-top:12px}
 .refbar{display:grid;grid-template-columns:120px 1fr 96px;gap:8px;align-items:center;font-size:14px}
 .refbar .trk{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
@@ -722,8 +730,11 @@ table.accts tr.sum td{border-top:2px solid var(--ink);border-bottom:none}
           <label class="field">PP: cuánto suben los tramos con la inflación (%)<input type="text" id="ref-d" inputmode="decimal" placeholder="10"></label>
           <label class="field">Vox: hijos a cargo (−4 puntos cada uno)<input type="number" id="ref-h" min="0" max="10" step="1" placeholder="0"></label>
         </div>
-        <div class="tablebox"><table class="certcmp" style="min-width:560px"><thead><tr><th class="l">Concepto</th><th>Ley actual</th><th>PP · deflactar</th><th>Vox · dos tramos</th></tr></thead><tbody id="refBody"></tbody></table></div>
-        <div id="refBars" class="refbars"></div>
+        <div id="refCards" class="refcards"></div>
+        <details>
+          <summary>Ver el detalle en tabla</summary>
+          <div class="tablebox"><table class="certcmp" style="min-width:560px"><thead><tr><th class="l">Concepto</th><th>Ley actual</th><th>PP · deflactar</th><th>Vox · dos tramos</th></tr></thead><tbody id="refBody"></tbody></table></div>
+        </details>
         <details>
           <summary>Qué simula cada columna</summary>
           <div class="note">
@@ -2892,9 +2903,15 @@ function renderReforma(c){
     + tr("Tipo efectivo sobre tus ingresos", x => pct(x.RI ? x.CL/x.RI : NaN))
     + tr("Resultado de la declaración", res)
     + tr("<strong>Pagarías menos que ahora</strong>", x => x===c ? "—" : `<strong style="color:var(--refund)">${eur(ahorro(x))}</strong>${ahorro(x)>0.005 ? `<br><small>${eur(ahorro(x)/12)} al mes</small>` : ""}`);
-  const mx = Math.max(1, ...cols.map(x => x.CL));
-  $("refBars").innerHTML = [["Ley actual", c], ["PP", pp], ["Vox", vx]].map(([k,x]) =>
-    `<div class="refbar"><span>${k}</span><span class="trk"><i style="width:${x.CL/mx*100}%"></i></span><b>${eur(x.CL)}</b></div>`).join("");
+  const decl = x => x.resultado>0.005 ? `te saldría <b>${eur(x.resultado)} a pagar</b>` : `te saldría <b>${eur(-x.resultado)} a devolver</b>`;
+  $("refCards").innerHTML = [["Ahora (ley actual)", c, "now"], [`Si se aprueba la propuesta del PP (+${fmt(d*100,0)} %)`, pp, ""], ["Si se aprueba la propuesta de Vox", vx, ""]].map(([k,x,cls]) => {
+    const a = ahorro(x);
+    return `<div class="refcard ${cls}"><h3>${k}</h3>
+      <span class="k">IRPF que te corresponde pagar en el año</span><span class="big">${eur(x.CL)}</span>
+      <span>En la declaración ${decl(x)}</span>
+      ${x===c ? `<span class="k">Es lo que ves arriba en «Estimación Renta»</span>`
+        : a>0.005 ? `<span class="save">Ahorrarías ${eur(a)} al año (${eur(a/12)} al mes)</span>` : `<span class="same">No ahorrarías nada</span>`}
+    </div>`; }).join("");
   const de = $("ref-d"), he = $("ref-h");
   if (document.activeElement!==de) de.value = s.refD==null ? "" : fmt(s.refD*100, 1);
   if (document.activeElement!==he) he.value = s.refHijos ? s.refHijos : "";

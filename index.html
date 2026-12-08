@@ -271,6 +271,12 @@ table.accts input.alias{width:100%;min-width:140px}
 table.accts tr.sum td{border-top:2px solid var(--ink);border-bottom:none}
 .filechip button{padding:0 4px;font-size:13px}
 .certcmp{min-width:0;font-size:14px}
+.refbars{display:grid;gap:8px;margin-top:12px}
+.refbar{display:grid;grid-template-columns:120px 1fr 96px;gap:8px;align-items:center;font-size:14px}
+.refbar .trk{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.refbar .trk i{display:block;height:100%;background:var(--irpf);border-radius:7px}
+.refbar b{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:480px){.refbar{grid-template-columns:90px 1fr 84px}}
 .certcmp th,.certcmp td{padding:6px 8px}
 .certmsg{border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0 0}
 .certmsg.ok{background:var(--refund-soft);color:var(--ink)}
@@ -709,6 +715,26 @@ table.accts tr.sum td{border-top:2px solid var(--ink);border-bottom:none}
         </div>
       </section>
 
+      <section class="panel" aria-labelledby="h-ref">
+        <div class="panel-head"><h2 id="h-ref">Comparar con las rebajas del IRPF propuestas</h2><span class="hint">Simulación con tus datos de <span class="yr">2026</span></span></div>
+        <p class="note">Tu renta de este año calculada con la ley actual y con las dos propuestas de IRPF de los programas del 29-N. <strong>Ninguna está aprobada:</strong> cuando se publique la ley, ajusta aquí los parámetros.</p>
+        <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <label class="field">PP: cuánto suben los tramos con la inflación (%)<input type="text" id="ref-d" inputmode="decimal" placeholder="10"></label>
+          <label class="field">Vox: hijos a cargo (−4 puntos cada uno)<input type="number" id="ref-h" min="0" max="10" step="1" placeholder="0"></label>
+        </div>
+        <div class="tablebox"><table class="certcmp" style="min-width:560px"><thead><tr><th class="l">Concepto</th><th>Ley actual</th><th>PP · deflactar</th><th>Vox · dos tramos</th></tr></thead><tbody id="refBody"></tbody></table></div>
+        <div id="refBars" class="refbars"></div>
+        <details>
+          <summary>Qué simula cada columna</summary>
+          <div class="note">
+            <p><strong>Ley actual:</strong> escala estatal 2026 + escala de Madrid, como el resto de Mi Renta.</p>
+            <p><strong>PP · deflactar:</strong> los límites de los tramos estatales y el mínimo personal estatal suben el % que pongas. La parte de Madrid no cambia (es de la Comunidad). El programa no fija aún el %: 10 % es solo un punto de partida. No incluye las rebajas para menores de 35 años ni más mínimos familiares.</p>
+            <p><strong>Vox · dos tramos:</strong> un solo impuesto sin parte autonómica: 0 % los primeros 22.000 € de base liquidable general, 15 % hasta 70.000 € y 25 % por encima, 4 puntos menos por hijo. Ahorro: los primeros 6.000 € al 0 % y el resto como ahora. Interpreto los 22.000 € sobre la base liquidable (después de gastos y reducciones) y en lugar del mínimo personal.</p>
+            <p>Las retenciones son las mismas en las tres: con una rebaja, al año siguiente las nóminas retendrían menos, y lo «ahorrado» lo notarías mes a mes, no solo en la declaración.</p>
+          </div>
+        </details>
+      </section>
+
       <section class="panel" aria-labelledby="h-efi">
         <div class="panel-head"><h2 id="h-efi">Obras de eficiencia energética</h2><span class="hint">Deducción en la cuota estatal</span></div>
         <p class="note">Ventanas, aislamiento, aerotermia… o la obra de la comunidad (por ejemplo, el SATE de la fachada). Pon lo que pagas <strong>en <span class="yr">2026</span></strong> y Mi Renta te dice cuánto te deduces <strong>con tu situación real</strong>: la deducción solo puede rebajar la parte estatal de tu cuota, y lo que no quepa se pierde.</p>
@@ -1135,8 +1161,23 @@ function compute(over={}){
     const half = x => escala(x, P.ahorro)/2;
     return Math.max(0, escala(BLG,escalaGen) - escala(mg,escalaGen)) + Math.max(0, half(BA) - half(ma));
   };
-  const cE = cuota(P.estatal, s.minE ?? P.minE);
-  const cA = cuota(P.madrid, s.minA ?? P.minA);
+  // Reformas propuestas (solo para comparar): over.reforma = {tipo:"pp", d} o {tipo:"vox", hijos}
+  const rf = over.reforma;
+  let cE, cA;
+  if (rf && rf.tipo==="vox"){
+    // Un solo impuesto, sin parte autonómica: 0 % hasta 22.000 €, 15 % hasta 70.000 €, 25 % por encima (−4 puntos por hijo); ahorro: los primeros 6.000 € al 0 %
+    const h4 = 0.04*Math.max(0, rf.hijos||0);
+    cE = escala(BLG, [[22000,0],[70000,Math.max(0,.15-h4)],[Infinity,Math.max(0,.25-h4)]]) + escala(BA, [[6000,0], ...P.ahorro.slice(1)]);
+    cA = 0;
+  } else if (rf && rf.tipo==="pp"){
+    // Deflactar: tramos estatales y mínimo personal estatal suben con la inflación; la parte de Madrid no cambia
+    const f = 1 + Math.max(0, rf.d||0);
+    cE = cuota(P.estatal.map(([l,r]) => [l*f, r]), (s.minE ?? P.minE)*f);
+    cA = cuota(P.madrid, s.minA ?? P.minA);
+  } else {
+    cE = cuota(P.estatal, s.minE ?? P.minE);
+    cA = cuota(P.madrid, s.minA ?? P.minA);
+  }
   const cuotaInt = cE + cA;
   // Doble imposición internacional (va primero): lo retenido en origen, con el tope del convenio (en general 15 %)
   // y hasta lo que pagarías en España por esos dividendos
@@ -1305,7 +1346,7 @@ function renderSummary(c){
   if (c.retResc) h += row("Rescate del plan", neg(c.retResc), "sub");
   h += row(pay ? "A pagar" : "A devolver", eur(Math.abs(c.resultado)), "tot");
   document.getElementById("ledger").innerHTML = h;
-  renderRescate(); renderIdeal(c); renderInm(c); renderEfi(c); renderInv(c); renderPat(); renderCompare(c);
+  renderRescate(); renderIdeal(c); renderInm(c); renderEfi(c); renderReforma(c); renderInv(c); renderPat(); renderCompare(c);
 }
 
 // Comparación entre años: calcula cada año guardado con su propia foto
@@ -2833,6 +2874,34 @@ function addCert(c, name, hash){
   store.drafts[y] = { data, at:Date.now() }; writeStore(); renderYear(); window.__gdChanged?.();
   return { year:y, rep };
 }
+// ---------- Comparar con las rebajas del IRPF propuestas ----------
+function renderReforma(c){
+  const s = state.settings, body = $("refBody"); if (!body) return;
+  const d = s.refD==null ? 0.10 : s.refD, hijos = s.refHijos||0;
+  const pp = compute({ reforma:{ tipo:"pp", d } }), vx = compute({ reforma:{ tipo:"vox", hijos } });
+  const cols = [c, pp, vx];
+  const res = x => x.resultado>0.005 ? `${eur(x.resultado)} a pagar` : `${eur(-x.resultado)} a devolver`;
+  const ded = x => x.dedSmi + x.dedDI + x.dedEf;
+  const ahorro = x => c.CL - x.CL;
+  const tr = (k, f, cls="") => `<tr class="${cls}"><td class="l">${k}</td>${cols.map(x => `<td class="num">${f(x)}</td>`).join("")}</tr>`;
+  body.innerHTML = tr("Base liquidable general", x => fmt(x.BLG))
+    + tr("Base del ahorro", x => fmt(x.BA))
+    + tr("Cuota íntegra (estatal + Madrid)", x => fmt(x.cuotaInt))
+    + tr("Deducciones", x => ded(x) ? "−" + fmt(ded(x)) : "0,00")
+    + tr("<strong>IRPF del año (cuota líquida)</strong>", x => `<strong>${fmt(x.CL)}</strong>`)
+    + tr("Tipo efectivo sobre tus ingresos", x => pct(x.RI ? x.CL/x.RI : NaN))
+    + tr("Resultado de la declaración", res)
+    + tr("<strong>Pagarías menos que ahora</strong>", x => x===c ? "—" : `<strong style="color:var(--refund)">${eur(ahorro(x))}</strong>${ahorro(x)>0.005 ? `<br><small>${eur(ahorro(x)/12)} al mes</small>` : ""}`);
+  const mx = Math.max(1, ...cols.map(x => x.CL));
+  $("refBars").innerHTML = [["Ley actual", c], ["PP", pp], ["Vox", vx]].map(([k,x]) =>
+    `<div class="refbar"><span>${k}</span><span class="trk"><i style="width:${x.CL/mx*100}%"></i></span><b>${eur(x.CL)}</b></div>`).join("");
+  const de = $("ref-d"), he = $("ref-h");
+  if (document.activeElement!==de) de.value = s.refD==null ? "" : fmt(s.refD*100, 1);
+  if (document.activeElement!==he) he.value = s.refHijos ? s.refHijos : "";
+}
+$("ref-d").addEventListener("change", e => { const v = parseEs(e.target.value); state.settings.refD = v==null ? null : Math.max(0, Math.min(100, v))/100; save(); render(); });
+$("ref-h").addEventListener("change", e => { const v = parseInt(e.target.value, 10); state.settings.refHijos = isFinite(v) && v>0 ? Math.min(10, v) : 0; save(); render(); });
+
 function renderCert(c){
   const box = $("certBox"), s = state.settings, list = certsOf(s);
   $("proj").disabled = !!c.cert;
